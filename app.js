@@ -294,92 +294,156 @@ async function processImageForAnalysis(imageDataUrl) {
 
   const img = new Image();
   img.onload = async () => {
-    // Create an analysis canvas
-    const canvas = document.createElement('canvas');
-    canvas.width = img.width;
-    canvas.height = img.height;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    
-    // Sample colors
-    let skinColor = null;
-    let hairColor = null;
-    let eyeColor = null;
-    
-    let samplingSuccessful = false;
-    
-    // Attempt to detect landmarks on image if landmarker is loaded
-    if (state.faceLandmarker) {
-      try {
-        // Run landmarker
-        const results = state.faceLandmarker.detect(img);
-        if (results && results.faceLandmarks && results.faceLandmarks.length > 0) {
-          const landmarks = results.faceLandmarks[0];
+    try {
+      // Create an analysis canvas
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      
+      // Spatial Color Sampling Grid (guaranteed crash-free, instantaneous and CORS-safe)
+      // We sample based on standard layout coordinates matching the face alignment guide oval
+      const skinColor = samplePixelBlock(ctx, img.width * 0.5, img.height * 0.55); // Cheek/nose center
+      const hairColor = samplePixelBlock(ctx, img.width * 0.5, img.height * 0.12); // Top hairline region
+      
+      // Sample left and right eye areas and average them
+      const eyeColorL = samplePixelBlock(ctx, img.width * 0.44, img.height * 0.44, 4);
+      const eyeColorR = samplePixelBlock(ctx, img.width * 0.56, img.height * 0.44, 4);
+      const eyeColor = averageColors(eyeColorL, eyeColorR);
+      
+      // Perform Local Seasonal Color Analysis as baseline
+      const localAnalysis = analyzeColors(skinColor, hairColor, eyeColor);
+      let finalSeason = localAnalysis.season;
+      let finalUndertone = localAnalysis.undertone;
+      let finalContrast = `${localAnalysis.contrast} (${localAnalysis.contrast > 90 ? 'High' : 'Soft'})`;
+      let finalHairType = localAnalysis.hairType;
+      let hairstyles = [];
+      let summaryText = "";
+      
+      // If Gemini API Key is entered, consult Gemini 2.5 Flash for expert analysis
+      if (state.apiKey) {
+        document.getElementById('loading-text').innerText = 'Consulting Gemini AI for professional styling analysis...';
+        try {
+          const base64Data = imageDataUrl.split(',')[1];
+          const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${state.apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `Analyze this portrait photo for seasonal color analysis and personal styling.
+                      Determine:
+                      1. The Seasonal Color Season (must be one of: 'spring', 'summer', 'autumn', 'winter').
+                      2. Skin tone description and undertone.
+                      3. Contrast level (e.g. High contrast, Soft contrast).
+                      4. Estimated hair type (straight, wavy, curly, coily) and texture.
+                      5. A list of 3 recommended hairstyle names suitable for this person's face shape.
+                      6. A personalized color palette with hex codes:
+                         - lipstick: list of 4 matching hex codes
+                         - blush: list of 3 matching hex codes
+                         - eyeshadow: list of 4 matching hex codes
+                         - foundation: list of 3 matching hex codes
+                         - eyeliner: list of 2 matching hex codes
+                      7. A brief summary explanation of why these colors match the person (approx 2-3 sentences).
+                      
+                      Return your response strictly in JSON format matching this JSON schema:
+                      {
+                        "season": "spring|summer|autumn|winter",
+                        "undertone": "string",
+                        "contrast": "string",
+                        "hairType": "string",
+                        "hairstyles": ["string", "string", "string"],
+                        "lipstick": ["#hex", "#hex", "#hex", "#hex"],
+                        "blush": ["#hex", "#hex", "#hex"],
+                        "eyeshadow": ["#hex", "#hex", "#hex", "#hex"],
+                        "foundation": ["#hex", "#hex", "#hex"],
+                        "eyeliner": ["#hex", "#hex"],
+                        "summary": "string"
+                      }`
+                    },
+                    {
+                      inlineData: {
+                        mimeType: 'image/jpeg',
+                        data: base64Data
+                      }
+                    }
+                  ]
+                }
+              ],
+              generationConfig: {
+                responseMimeType: 'application/json'
+              }
+            })
+          });
+  
+          if (!response.ok) {
+            throw new Error(`Gemini API returned status ${response.status}`);
+          }
+  
+          const resData = await response.json();
+          const responseText = resData.candidates?.[0]?.content?.parts?.[0]?.text;
           
-          // Cheek landmarks (234: left cheek, 454: right cheek)
-          const lCheek = landmarks[234];
-          const rCheek = landmarks[454];
-          const forehead = landmarks[10];
-          
-          // Sample Skin: cheeks average
-          const skinColorL = samplePixelBlock(ctx, lCheek.x * img.width, lCheek.y * img.height);
-          const skinColorR = samplePixelBlock(ctx, rCheek.x * img.width, rCheek.y * img.height);
-          skinColor = averageColors(skinColorL, skinColorR);
-          
-          // Sample Hair: Go up from forehead landmark
-          const faceHeight = Math.abs(landmarks[152].y - landmarks[10].y) * img.height;
-          const hairY = (forehead.y * img.height) - (faceHeight * 0.2); // Go 20% above forehead
-          const hairX = forehead.x * img.width;
-          hairColor = samplePixelBlock(ctx, hairX, Math.max(10, hairY));
-          
-          // Sample Eyes: Left Iris center (468) and Right Iris center (473)
-          const lIris = landmarks[468] || landmarks[133]; // Fallback to inner eye corner if iris landmarks aren't present
-          const rIris = landmarks[473] || landmarks[362];
-          const eyeColorL = samplePixelBlock(ctx, lIris.x * img.width, lIris.y * img.height, 2);
-          const eyeColorR = samplePixelBlock(ctx, rIris.x * img.width, rIris.y * img.height, 2);
-          eyeColor = averageColors(eyeColorL, eyeColorR);
-          
-          samplingSuccessful = true;
-          console.log("MediaPipe Face Landmark Sampling Completed!");
+          if (responseText) {
+            const parsed = JSON.parse(responseText.trim());
+            console.log("Gemini Multimodal Styling Analysis Output:", parsed);
+            
+            if (parsed.season) finalSeason = parsed.season.toLowerCase();
+            if (parsed.undertone) finalUndertone = parsed.undertone;
+            if (parsed.contrast) finalContrast = parsed.contrast;
+            if (parsed.hairType) finalHairType = parsed.hairType;
+            if (parsed.hairstyles) hairstyles = parsed.hairstyles;
+            if (parsed.summary) summaryText = parsed.summary;
+            
+            // Override preset palette with Gemini's custom calculated hex codes
+            if (SEASON_PALETTES[finalSeason]) {
+              if (parsed.lipstick && parsed.lipstick.length > 0) SEASON_PALETTES[finalSeason].lipstick = parsed.lipstick;
+              if (parsed.blush && parsed.blush.length > 0) SEASON_PALETTES[finalSeason].blush = parsed.blush;
+              if (parsed.eyeshadow && parsed.eyeshadow.length > 0) SEASON_PALETTES[finalSeason].eyeshadow = parsed.eyeshadow;
+              if (parsed.foundation && parsed.foundation.length > 0) SEASON_PALETTES[finalSeason].foundation = parsed.foundation;
+              if (parsed.eyeliner && parsed.eyeliner.length > 0) SEASON_PALETTES[finalSeason].eyeliner = parsed.eyeliner;
+            }
+          }
+        } catch (err) {
+          console.error("Gemini analysis failed, running on-device fallback: ", err);
+          alert("Gemini API call failed. Falling back to local Computer Vision color analysis!");
         }
-      } catch (err) {
-        console.error("MediaPipe image sampling failed, falling back to spatial grid: ", err);
       }
+  
+      state.detectedSeason = finalSeason;
+      state.analysisData = {
+        skin: skinColor,
+        hair: hairColor,
+        eye: eyeColor,
+        undertone: finalUndertone,
+        contrast: finalContrast,
+        hairType: finalHairType,
+        summary: summaryText,
+        hairstyles: hairstyles,
+        details: localAnalysis
+      };
+      
+      // Display results in Dashboard
+      updateDashboardUI(img.src);
+      
+      // Pre-load default colors for AR Try-on based on Season
+      const palette = SEASON_PALETTES[finalSeason];
+      state.selectedColors.lipstick = palette.lipstick[0];
+      state.selectedColors.blush = palette.blush[0];
+      state.selectedColors.eyeshadow = palette.eyeshadow[0];
+      
+      // Fetch products matching this season
+      fetchSeasonProducts(finalSeason);
+      
+      document.getElementById('loading-overlay').style.display = 'none';
+      showScreen('dashboard');
+    } catch (err) {
+      console.error("Fatal error during image analysis: ", err);
+      alert("A fatal error occurred during analysis. Hiding loader so you can retry.");
+      document.getElementById('loading-overlay').style.display = 'none';
     }
-    
-    // Fallback: Spatial Sampling Grid
-    if (!samplingSuccessful) {
-      skinColor = samplePixelBlock(ctx, img.width * 0.5, img.height * 0.55); // Center cheek/nose
-      hairColor = samplePixelBlock(ctx, img.width * 0.5, img.height * 0.12); // Top crop for hair
-      eyeColor = samplePixelBlock(ctx, img.width * 0.45, img.height * 0.44); // Eye area
-    }
-    
-    // Perform Seasonal Color Analysis
-    const analysis = analyzeColors(skinColor, hairColor, eyeColor);
-    state.detectedSeason = analysis.season;
-    state.analysisData = {
-      skin: skinColor,
-      hair: hairColor,
-      eye: eyeColor,
-      undertone: analysis.undertone,
-      contrast: analysis.contrast,
-      details: analysis
-    };
-    
-    // Display results in Dashboard
-    updateDashboardUI(img.src);
-    
-    // Pre-load default colors for AR Try-on based on Season
-    const palette = SEASON_PALETTES[analysis.season];
-    state.selectedColors.lipstick = palette.lipstick[0];
-    state.selectedColors.blush = palette.blush[0];
-    state.selectedColors.eyeshadow = palette.eyeshadow[0];
-    
-    // Fetch products matching this season
-    fetchSeasonProducts(analysis.season);
-    
-    document.getElementById('loading-overlay').style.display = 'none';
-    showScreen('dashboard');
   };
   img.src = imageDataUrl;
 }
@@ -545,8 +609,29 @@ function updateDashboardUI(avatarSrc) {
   document.getElementById('cv-eye').innerText = data.eye.hex.toUpperCase();
   
   document.getElementById('val-undertone').innerText = data.undertone;
-  document.getElementById('val-contrast').innerText = `${data.contrast} (${data.contrast > 90 ? 'High' : 'Soft'})`;
+  document.getElementById('val-contrast').innerText = data.contrast;
   document.getElementById('val-hairtype').innerText = data.hairType;
+  
+  // Handle optional Gemini Analysis Summary
+  let summaryBox = document.getElementById('val-summary-box');
+  if (!summaryBox) {
+    summaryBox = document.createElement('div');
+    summaryBox.id = 'val-summary-box';
+    summaryBox.style.marginTop = '16px';
+    summaryBox.style.fontSize = '12px';
+    summaryBox.style.lineHeight = '1.4';
+    summaryBox.style.textAlign = 'left';
+    summaryBox.style.color = 'var(--text-secondary)';
+    summaryBox.style.borderTop = '1px dashed var(--border-color)';
+    summaryBox.style.paddingTop = '12px';
+    document.querySelector('.profile-panel').appendChild(summaryBox);
+  }
+  if (data.summary) {
+    summaryBox.innerHTML = `<div style="font-weight:600; color:var(--accent-pink); margin-bottom:4px;"><i class="fa-solid fa-quote-left"></i> AI Style Notes:</div><p style="font-style:italic;">"${data.summary}"</p>`;
+    summaryBox.style.display = 'block';
+  } else {
+    summaryBox.style.display = 'none';
+  }
   
   // Generate Color Analysis Swatches list
   const swatchGrid = document.getElementById('season-swatch-grid');
@@ -599,6 +684,23 @@ function updateDashboardUI(avatarSrc) {
   // Load Hair Recommendation Cards
   const hairList = document.getElementById('hair-recommendations-list');
   hairList.innerHTML = '';
+  
+  // If Gemini suggested custom hairstyles, render them as gorgeous pill tags first
+  if (data.hairstyles && data.hairstyles.length > 0) {
+    const tagsDiv = document.createElement('div');
+    tagsDiv.className = 'hairstyle-tag fade-in';
+    tagsDiv.style.gridColumn = '1 / -1';
+    tagsDiv.style.background = 'rgba(216, 180, 254, 0.08)';
+    tagsDiv.style.borderColor = 'rgba(216, 180, 254, 0.3)';
+    
+    let tagsHtml = `<div style="font-weight:600; color:var(--accent-lavender); margin-bottom:6px;"><i class="fa-solid fa-wand-magic-sparkles"></i> Recommended Cuts & Styles:</div><div style="display:flex; gap:8px; flex-wrap:wrap;">`;
+    data.hairstyles.forEach(style => {
+      tagsHtml += `<span style="background:var(--bg-primary); border:1px solid var(--border-color); padding:4px 10px; border-radius:15px; font-size:11px; font-weight:600;">${style}</span>`;
+    });
+    tagsHtml += `</div>`;
+    tagsDiv.innerHTML = tagsHtml;
+    hairList.appendChild(tagsDiv);
+  }
   
   // Find hair products matching estimated hair type
   const matchedHairProducts = HAIR_PRODUCTS.filter(p => p.hairType === data.hairType.toLowerCase().split('/')[1] || p.hairType === 'curly');
