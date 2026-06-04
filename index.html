@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AuraVibe AR — AI Color Analysis & Makeup Try-On</title>
+  
+  <!-- Modern CSS Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- FontAwesome for Premium Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+  <!-- App Header -->
+  <header>
+    <div class="logo" id="logo-home">
+      <div class="logo-icon"></div>
+      <h1>AuraVibe<span>AR</span></h1>
+    </div>
+    <div class="header-actions">
+      <button class="btn-secondary" id="logo-home"><i class="fa-solid fa-house"></i> Home</button>
+    </div>
+  </header>
+
+  <!-- SCREEN 1: LANDING & SETUP -->
+  <main class="screen active" id="screen-landing">
+    <div class="hero">
+      <h2>Discover Your True Colors</h2>
+      <p>AuraVibe AR uses advanced on-device computer vision to determine your color season profile, matching you with ideal cosmetics, hairstyles, and outfits in real-time AR.</p>
+    </div>
+
+    <div class="setup-card glass-panel glow-ring">
+      <h3>Set Up Your Studio</h3>
+      
+      <div class="form-group">
+        <label for="api-key">Gemini API Key (Optional)</label>
+        <input type="password" id="api-key" placeholder="Enter API key to unlock advanced recommendations...">
+        <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+          <i class="fa-solid fa-circle-info"></i> Not required! Our in-browser computer vision model runs 100% locally to analyze skin, hair, and eye tones for your color season.
+        </p>
+      </div>
+
+      <div class="setup-actions">
+        <button class="btn-primary" id="btn-get-started">
+          Begin Live Color Analysis <i class="fa-solid fa-chevron-right" style="margin-left: 8px;"></i>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- SCREEN 2: CAMERA CAPTURE / UPLOAD -->
+  <main class="screen" id="screen-capture">
+    <div class="hero" style="text-align: center;">
+      <h2 style="font-size: 32px;">Capture Your Face Profile</h2>
+      <p style="font-size: 15px;">Stand in bright, indirect natural light and align your face in the guide.</p>
+    </div>
+
+    <div class="capture-container">
+      <!-- Live stream camera -->
+      <video id="camera-stream" autoplay playsinline style="display: none;"></video>
+      
+      <!-- Static Camera Placeholder -->
+      <div id="camera-placeholder" class="upload-zone" style="height: 100%;">
+        <div class="upload-icon"><i class="fa-solid fa-camera"></i></div>
+        <p style="font-weight: 500;">Allow Camera Access or Upload a Image</p>
+        <button class="btn-secondary" id="btn-use-camera" style="margin-top: 10px;">Turn On Camera</button>
+      </div>
+      
+      <!-- Guide Overlay -->
+      <div class="face-overlay-guide">
+        <div class="face-oval"></div>
+      </div>
+      
+      <!-- Visual Feedback Toast -->
+      <div id="toast-feedback" class="capture-toast">Snapshot Captured!</div>
+    </div>
+
+    <div class="capture-controls">
+      <button class="btn-secondary" id="btn-toggle-camera" title="Toggle Front/Back Camera">
+        <i class="fa-solid fa-camera-rotate"></i> Toggle Camera
+      </button>
+      <button class="btn-primary" id="btn-capture-photo">
+        <i class="fa-solid fa-circle-dot"></i> Take Photo
+      </button>
+      
+      <input type="file" id="file-upload" accept="image/*" style="display: none;">
+      <button class="btn-secondary" id="upload-zone">
+        <i class="fa-solid fa-upload"></i> Upload Image
+      </button>
+    </div>
+
+    <!-- Brief Lighting Guide -->
+    <div class="glass-card" style="max-width: 640px; padding: 20px; font-size: 13px; color: var(--text-secondary); display: flex; gap: 16px; align-items: center;">
+      <i class="fa-solid fa-lightbulb" style="font-size: 24px; color: var(--accent-gold);"></i>
+      <div>
+        <strong>Studio Tip:</strong> Camera sensor output is heavily affected by background colors and warm indoor lighting. Natural, face-front daylight gives the most accurate seasonal results!
+      </div>
+    </div>
+  </main>
+
+  <!-- SCREEN 3: DASHBOARD / AURA BOARD -->
+  <main class="screen" id="screen-dashboard">
+    <div class="dashboard-layout">
+      
+      <!-- Left Column: Profile Card -->
+      <div class="profile-panel glass-panel glow-ring">
+        <h3>Aura Portrait</h3>
+        
+        <div class="profile-avatar-container">
+          <img src="" id="avatar-img" class="profile-avatar" alt="Captured Portrait">
+        </div>
+        
+        <div id="season-title" class="season-badge">Summer Season</div>
+        
+        <div class="user-specs">
+          <div class="spec-item">
+            <span class="spec-label">Undertone:</span>
+            <span class="spec-val" id="val-undertone">Cool Pink</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-label">Contrast Index:</span>
+            <span class="spec-val" id="val-contrast">Soft Contrast</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-label">Hair Type:</span>
+            <span class="spec-val" id="val-hairtype">Wavy / Medium</span>
+          </div>
+        </div>
+
+        <div class="user-specs" style="border-top: 1px dashed var(--border-color); padding-top: 16px; margin-top: 5px;">
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 8px;">Sampled Colors (CV)</div>
+          <div class="spec-item" style="align-items: center; margin-bottom: 6px;">
+            <span class="spec-label">Skin Hue:</span>
+            <span class="spec-val" id="cv-skin" style="display:inline-block; width:65px; height:18px; border-radius:4px; text-align:center; font-size:10px; color:#fff; text-shadow:0 1px 2px #000;"></span>
+          </div>
+          <div class="spec-item" style="align-items: center; margin-bottom: 6px;">
+            <span class="spec-label">Hair Hue:</span>
+            <span class="spec-val" id="cv-hair" style="display:inline-block; width:65px; height:18px; border-radius:4px; text-align:center; font-size:10px; color:#fff; text-shadow:0 1px 2px #000;"></span>
+          </div>
+          <div class="spec-item" style="align-items: center;">
+            <span class="spec-label">Eye Iris:</span>
+            <span class="spec-val" id="cv-eye" style="display:inline-block; width:65px; height:18px; border-radius:4px; text-align:center; font-size:10px; color:#fff; text-shadow:0 1px 2px #000;"></span>
+          </div>
+        </div>
+
+        <button class="btn-primary" id="btn-go-to-ar" style="width: 100%; margin-top: 10px;">
+          Open AR Try-On Studio <i class="fa-solid fa-wand-magic-sparkles" style="margin-left: 8px;"></i>
+        </button>
+      </div>
+      
+      <!-- Right Column: Recommendation Boards -->
+      <div class="aura-board-container">
+        
+        <!-- Swatches Palette Card -->
+        <div class="board-card glass-panel">
+          <h3><i class="fa-solid fa-palette"></i> Curated Season Color Palette</h3>
+          <p style="font-size: 13px; color: var(--text-secondary); margin-top: -14px; margin-bottom: 20px;">
+            Click on any color circle below to instantly launch AR try-on or review matches.
+          </p>
+          <div class="color-swatches-grid" id="season-swatch-grid">
+            <!-- Swatches dynamically loaded here -->
+          </div>
+        </div>
+
+        <!-- Fashion & Outfits Board -->
+        <div class="board-card glass-panel">
+          <h3><i class="fa-solid fa-shirt"></i> Recommended Wardrobe Colors</h3>
+          <div class="products-grid" id="fashion-recommendations-list">
+            <!-- Fashion products loaded here -->
+          </div>
+        </div>
+
+        <!-- Hair & Styling Board -->
+        <div class="board-card glass-panel">
+          <h3><i class="fa-solid fa-spa"></i> Haircare & Styling Routine</h3>
+          <div id="hair-recommendations-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+            <!-- Hair products loaded here -->
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- SCREEN 4: AR TRY-ON CAMERA STUDIO -->
+  <main class="screen" id="screen-ar">
+    
+    <!-- AR Live Viewport -->
+    <div class="ar-video-section">
+      <!-- Hidden live video element -->
+      <video id="ar-video" autoplay playsinline loop></video>
+      
+      <!-- Live WebGL/Canvas overlay -->
+      <canvas id="ar-canvas"></canvas>
+      
+      <!-- Border Overlay for Digital Seasonal Drapes -->
+      <div class="ar-drape-overlay" id="ar-drape-overlay"></div>
+      
+      <!-- HUD UI buttons -->
+      <div class="ar-ui-overlay">
+        <button id="btn-toggle-camera" title="Switch Camera Mode"><i class="fa-solid fa-camera-rotate"></i></button>
+      </div>
+
+      <!-- Quick Guidance Calibration Banner -->
+      <div class="calibration-helper glass-panel fade-in">
+        <h4><i class="fa-solid fa-circle-check"></i> Camera Live Overlay</h4>
+        <ul>
+          <li>All biometric landmarks are calculated entirely in-browser.</li>
+          <li>Rotate camera or shift lighting to test shades.</li>
+          <li>Use sliders on the right sidebar to change product texture opacity.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- AR Control Sidebar -->
+    <div class="ar-sidebar">
+      
+      <!-- Category Tabs Selector -->
+      <div class="ar-tabs">
+        <button class="ar-tab active" data-tab="lipstick"><i class="fa-solid fa-signature"></i> Lips</button>
+        <button class="ar-tab" data-tab="blush"><i class="fa-solid fa-face-smile"></i> Blush</button>
+        <button class="ar-tab" data-tab="eyeshadow"><i class="fa-solid fa-eye"></i> Eyes</button>
+        <button class="ar-tab" data-tab="drapes"><i class="fa-solid fa-border-all"></i> Drapes</button>
+      </div>
+
+      <!-- Control Sliders Container -->
+      <div class="ar-controls-panel">
+        
+        <!-- Opacity Slider -->
+        <div class="control-group">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label class="control-label">Product Opacity</label>
+            <span class="range-value" id="opacity-value">60%</span>
+          </div>
+          <div class="range-slider-container">
+            <input type="range" id="slider-opacity" min="0" max="1" step="0.05" value="0.6">
+          </div>
+        </div>
+
+        <!-- Palette Presets Selector -->
+        <div class="control-group">
+          <label class="control-label">Recommended Shade Matches</label>
+          <div class="color-shades-row" id="preset-shades-row">
+            <!-- Shade circles dynamically loaded -->
+          </div>
+        </div>
+
+        <!-- Custom Color Selector -->
+        <div class="control-group">
+          <label class="control-label">Or Custom Shade</label>
+          <div style="display:flex; gap:12px; align-items:center;">
+            <input type="color" id="custom-color-picker" value="#ff5a9d" style="border:none; background:transparent; width:44px; height:44px; cursor:pointer;">
+            <span style="font-size:13px; color:var(--text-secondary);">Select custom tone</span>
+          </div>
+        </div>
+
+        <!-- Seasonal Digital Drapes Options -->
+        <div class="control-group" id="drape-selector-container" style="display:none; border-top:1px dashed var(--border-color); padding-top:16px;">
+          <label class="control-label">Digital Color Drapes</label>
+          <p style="font-size:12px; color:var(--text-secondary); margin-bottom:8px;">Frame your face with seasonal palettes to see which brightens your skin.</p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button class="btn-secondary drape-btn" data-drape="spring">Spring Drapes</button>
+            <button class="btn-secondary drape-btn" data-drape="summer">Summer Drapes</button>
+            <button class="btn-secondary drape-btn" data-drape="autumn">Autumn Drapes</button>
+            <button class="btn-secondary drape-btn" data-drape="winter">Winter Drapes</button>
+          </div>
+        </div>
+
+        <button class="btn-secondary" id="btn-reset-makeup" style="margin-top:10px; width:100%;">
+          <i class="fa-solid fa-arrow-rotate-left" style="margin-right:8px;"></i> Reset All Filters
+        </button>
+
+      </div>
+
+      <!-- Products Scraped List Section -->
+      <div class="product-search-section">
+        <label class="control-label" style="margin-bottom:-6px;"><i class="fa-solid fa-basket-shopping"></i> Shop Recommended Matches</label>
+        
+        <div class="products-grid" id="ar-products-grid">
+          <!-- Real Makeup API items populates here -->
+        </div>
+
+        <!-- Direct Sephora Outbound Deep Link -->
+        <a href="" target="_blank" class="store-deep-link" id="ar-store-deep-link">
+          Search Sephora for Shades
+        </a>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- LOADING OVERLAY STATUS -->
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text" id="loading-text">Analyzing profile...</div>
+  </div>
+
+  <!-- Script Modules -->
+  <script type="module" src="app.js"></script>
+  
+  <script>
+    // Setup toggle visibility of drape buttons when clicking tabs
+    document.querySelectorAll('.ar-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const drapeGroup = document.getElementById('drape-selector-container');
+        if (tab.getAttribute('data-tab') === 'drapes') {
+          drapeGroup.style.display = 'block';
+        } else {
+          drapeGroup.style.display = 'none';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
